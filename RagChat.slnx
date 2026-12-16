@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RagChat.Api/RagChat.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RagChat.IntegrationTests/RagChat.IntegrationTests.csproj" />
+    <Project Path="tests/RagChat.UnitTests/RagChat.UnitTests.csproj" />
+  </Folder>
+</Solution>
