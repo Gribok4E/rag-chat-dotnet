@@ -9,7 +9,7 @@ RUN dotnet restore src/RagChat.Api/RagChat.Api.csproj -a $TARGETARCH
 COPY src/ src/
 RUN dotnet publish src/RagChat.Api/RagChat.Api.csproj -c Release -a $TARGETARCH --no-restore -o /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
