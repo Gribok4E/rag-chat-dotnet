@@ -123,7 +123,9 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check 
 app.MapDocumentEndpoints();
 app.MapChatEndpoints();
 
-await app.RunAsync();
+await app.StartAsync();
+await app.WaitForShutdownAsync();
+await app.DisposeAsync();
 
 static RateLimitPartition<string> PerAddressLimit(HttpContext httpContext, int permitsPerMinute)
 {
