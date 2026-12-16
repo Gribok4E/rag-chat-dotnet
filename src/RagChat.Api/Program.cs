@@ -11,6 +11,8 @@ using RagChat.Api.Documents;
 using RagChat.Api.Embeddings;
 using RagChat.Api.Infrastructure;
 
+CrashExit.Register();
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOptions<AnthropicOptions>()

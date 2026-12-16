@@ -165,7 +165,7 @@ Every setting can be set in `appsettings.json` or as an environment variable (`S
 | `RateLimit:ChatRequestsPerMinute` | `20` | Chat requests from one address in a minute |
 | `RateLimit:DocumentUploadsPerMinute` | `30` | Uploads from one address in a minute |
 
-The service does not start when a setting is missing or out of range. The error says which one.
+The service does not start when a setting is missing or out of range. The error in the log says which one, and the process exits with code 1.
 
 ## Development
 
