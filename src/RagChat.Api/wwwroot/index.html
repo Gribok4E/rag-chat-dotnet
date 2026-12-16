@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAG Chat</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 960px; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; grid-template-columns: 1fr 2fr; }
+    h1 { grid-column: 1 / -1; margin: 0; font-size: 1.4rem; }
+    section { border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 8px; padding: 1rem; }
+    h2 { margin: 0 0 .75rem; font-size: 1rem; }
+    input, textarea, button { font: inherit; width: 100%; box-sizing: border-box; margin-bottom: .5rem; padding: .5rem; }
+    textarea { min-height: 8rem; resize: vertical; }
+    button { cursor: pointer; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { display: flex; justify-content: space-between; gap: .5rem; padding: .25rem 0; }
+    li button { width: auto; margin: 0; padding: 0 .5rem; }
+    #messages { min-height: 16rem; display: grid; gap: .75rem; align-content: start; margin-bottom: .75rem; }
+    .message { white-space: pre-wrap; padding: .5rem .75rem; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); }
+    .user { justify-self: end; }
+    .sources, .status { font-size: .85rem; opacity: .75; }
+    .error { color: #c62828; }
+    @media (max-width: 720px) { body { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>RAG Chat</h1>
+
+  <section>
+    <h2>Documents</h2>
+    <form id="document-form">
+      <input id="title" placeholder="Title" maxlength="200" required>
+      <textarea id="content" placeholder="Paste the document text here" required></textarea>
+      <button>Upload</button>
+    </form>
+    <p id="document-status" class="status"></p>
+    <ul id="documents"></ul>
+  </section>
+
+  <section>
+    <h2>Chat</h2>
+    <div id="messages"></div>
+    <form id="chat-form">
+      <input id="question" placeholder="Ask a question about your documents" maxlength="4000" required>
+      <button>Send</button>
+    </form>
+  </section>
+
+  <script>
+    const turns = [];
+    const byId = id => document.getElementById(id);
+
+    async function problemText(response) {
+      const problem = await response.json().catch(() => null);
+      const errors = problem?.errors ? Object.values(problem.errors).flat().join(' ') : '';
+      return errors || problem?.detail || problem?.title || `HTTP ${response.status}`;
+    }
+
+    async function loadDocuments() {
+      const response = await fetch('/api/documents?take=200');
+      const list = byId('documents');
+      list.replaceChildren();
+      for (const item of await response.json()) {
+        const row = document.createElement('li');
+        const label = document.createElement('span');
+        label.textContent = `${item.title} (${item.chunkCount} chunks)`;
+        const remove = document.createElement('button');
+        remove.textContent = '×';
+        remove.title = 'Delete';
+        remove.onclick = async () => {
+          const deleted = await fetch(`/api/documents/${item.id}`, { method: 'DELETE' }).catch(() => null);
+          if (!deleted?.ok && deleted?.status !== 404) showStatus('The document could not be deleted.', true);
+          await loadDocuments();
+        };
+        row.append(label, remove);
+        list.append(row);
+      }
+    }
+
+    function showStatus(text, isError) {
+      const status = byId('document-status');
+      status.className = isError ? 'status error' : 'status';
+      status.textContent = text;
+    }
+
+    byId('document-form').onsubmit = async event => {
+      event.preventDefault();
+      showStatus('Uploading…', false);
+      const response = await fetch('/api/documents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: byId('title').value, content: byId('content').value }),
+      }).catch(() => null);
+      if (!response) {
+        showStatus('The server is not reachable.', true);
+      } else if (response.ok) {
+        showStatus('Uploaded.', false);
+        event.target.reset();
+        await loadDocuments();
+      } else {
+        showStatus(await problemText(response), true);
+      }
+    };
+
+    function addMessage(text, className) {
+      const element = document.createElement('div');
+      element.className = className;
+      element.textContent = text;
+      byId('messages').append(element);
+      return element;
+    }
+
+    function handleEvent(type, data, answer) {
+      if (type === 'delta') {
+        answer.textContent += data.text;
+      } else if (type === 'sources' && data.length > 0) {
+        addMessage('Sources: ' + data.map(source => `[${source.index}] ${source.title}`).join(', '), 'sources');
+      } else if (type === 'error') {
+        addMessage(data.message, 'status error');
+      }
+    }
+
+    byId('chat-form').onsubmit = async event => {
+      event.preventDefault();
+      const question = byId('question').value;
+      byId('question').value = '';
+      addMessage(question, 'message user');
+      const answer = addMessage('', 'message');
+
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, history: turns }),
+      }).catch(() => null);
+      if (!response?.ok) {
+        answer.remove();
+        addMessage(response ? await problemText(response) : 'The server is not reachable.', 'status error');
+        return;
+      }
+
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const blocks = buffer.split('\n\n');
+        buffer = blocks.pop();
+        for (const block of blocks) {
+          const type = block.match(/^event: (.*)$/m)?.[1];
+          const data = block.match(/^data: (.*)$/m)?.[1];
+          if (type && data) handleEvent(type, JSON.parse(data), answer);
+        }
+      }
+
+      if (answer.textContent) {
+        turns.push({ role: 'user', content: question }, { role: 'assistant', content: answer.textContent.slice(0, 8000) });
+        if (turns.length > 20) turns.splice(0, 2);
+      } else {
+        answer.remove();
+      }
+    };
+
+    loadDocuments();
+  </script>
+</body>
+</html>
