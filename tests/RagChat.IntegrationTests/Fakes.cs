@@ -53,6 +53,8 @@ public sealed class FakeEmbeddingClient : IEmbeddingClient
 /// <summary>Answers with a fixed text and records what it was asked.</summary>
 public sealed class FakeChatModel : IChatModel
 {
+    public TaskCompletionSource? AfterFirstPart { get; set; }
+
     public IReadOnlyList<string> Answer { get; set; } = ["It takes ", "14 days [1]."];
 
     public IReadOnlyList<ChatTurn> LastTurns { get; private set; } = [];
@@ -64,10 +66,14 @@ public sealed class FakeChatModel : IChatModel
     {
         LastTurns = turns;
 
-        foreach (var part in Answer)
+        for (var index = 0; index < Answer.Count; index++)
         {
             await Task.Yield();
-            yield return new ChatModelUpdate(part, null);
+            yield return new ChatModelUpdate(Answer[index], null);
+            if (index == 0 && AfterFirstPart is { } gate)
+            {
+                await gate.Task.WaitAsync(cancellationToken);
+            }
         }
 
         yield return new ChatModelUpdate(null, "end_turn");
