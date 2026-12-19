@@ -123,49 +123,57 @@
 
     byId('chat-form').onsubmit = async event => {
       event.preventDefault();
-      const question = byId('question').value;
-      byId('question').value = '';
-      addMessage(question, 'message user');
-      const answer = addMessage('', 'message');
-
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, history: turns }),
-      }).catch(() => null);
-      if (!response?.ok) {
-        answer.remove();
-        addMessage(response ? await problemText(response) : 'The server is not reachable.', 'status error');
-        return;
-      }
-
-      let completed = false;
+      const input = byId('question');
+      const button = event.currentTarget.querySelector('button');
+      if (input.disabled) return;
+      input.disabled = button.disabled = true;
       try {
-        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-        let buffer = '';
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += value;
-          const blocks = buffer.split('\n\n');
-          buffer = blocks.pop();
-          for (const block of blocks) {
-            const type = block.match(/^event: (.*)$/m)?.[1];
-            const data = block.match(/^data: (.*)$/m)?.[1];
-            if (!type || !data) continue;
-            handleEvent(type, JSON.parse(data), answer);
-            if (type === 'done') completed = true;
-          }
-        }
-      } catch {
-        addMessage('The connection was lost.', 'status error');
-      }
+        const question = input.value;
+        input.value = '';
+        addMessage(question, 'message user');
+        const answer = addMessage('', 'message');
 
-      if (completed && answer.textContent) {
-        turns.push({ role: 'user', content: question }, { role: 'assistant', content: answer.textContent.slice(0, 8000) });
-        if (turns.length > 20) turns.splice(0, 2);
-      } else if (!answer.textContent) {
-        answer.remove();
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question, history: turns }),
+        }).catch(() => null);
+        if (!response?.ok) {
+          answer.remove();
+          addMessage(response ? await problemText(response) : 'The server is not reachable.', 'status error');
+          return;
+        }
+
+        let completed = false;
+        try {
+          const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+          let buffer = '';
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += value;
+            const blocks = buffer.split('\n\n');
+            buffer = blocks.pop();
+            for (const block of blocks) {
+              const type = block.match(/^event: (.*)$/m)?.[1];
+              const data = block.match(/^data: (.*)$/m)?.[1];
+              if (!type || !data) continue;
+              handleEvent(type, JSON.parse(data), answer);
+              if (type === 'done') completed = true;
+            }
+          }
+        } catch {
+          addMessage('The connection was lost.', 'status error');
+        }
+
+        if (completed && answer.textContent) {
+          turns.push({ role: 'user', content: question }, { role: 'assistant', content: answer.textContent.slice(0, 8000) });
+          if (turns.length > 20) turns.splice(0, 2);
+        } else if (!answer.textContent) {
+          answer.remove();
+        }
+      } finally {
+        input.disabled = button.disabled = false;
       }
     };
 
