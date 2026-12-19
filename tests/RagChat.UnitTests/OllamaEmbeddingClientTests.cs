@@ -79,6 +79,16 @@ public sealed class OllamaEmbeddingClientTests
     }
 
     [Fact]
+    public async Task Embed_fails_when_a_vector_is_null()
+    {
+        var handler = new StubHandler(_ => Json("""{"embeddings":[null]}"""));
+        var client = CreateClient(handler);
+
+        await Assert.ThrowsAsync<EmbeddingException>(
+            () => client.EmbedAsync(["text"], EmbeddingKind.Document, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Embed_fails_when_the_vector_count_is_wrong()
     {
         var handler = new StubHandler(_ => Json("{\"embeddings\":[]}"));
