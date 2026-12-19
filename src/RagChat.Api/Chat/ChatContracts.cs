@@ -41,6 +41,12 @@ public sealed class ChatRequest : IValidatableObject
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (History is null || History.Any(turn => turn is null))
+        {
+            yield return new ValidationResult("History must be a list of non-null turns.", [nameof(History)]);
+            yield break;
+        }
+
         var alternates = History
             .Select((turn, index) => turn.Role == (index % 2 == 0 ? ChatRole.User : ChatRole.Assistant))
             .All(isExpectedRole => isExpectedRole);

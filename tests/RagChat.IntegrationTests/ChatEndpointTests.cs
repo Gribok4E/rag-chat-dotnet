@@ -69,6 +69,8 @@ public sealed class ChatEndpointTests(RagChatApp app)
     [Theory]
     [InlineData("{}")]
     [InlineData("""{"question":""}""")]
+    [InlineData("""{"question":"Hi","history":null}""")]
+    [InlineData("""{"question":"Hi","history":[null]}""")]
     [InlineData("""{"question":"Hi","history":[{"role":"assistant","content":"I start"}]}""")]
     [InlineData("""{"question":"Hi","history":[{"role":"user","content":"No answer yet"}]}""")]
     [InlineData("""{"question":"Hi","history":[{"role":"user","content":"One"},{"role":"user","content":"Two"}]}""")]
