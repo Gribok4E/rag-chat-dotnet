@@ -36,6 +36,45 @@ public sealed class ChatEndpointTests(RagChatApp app)
     }
 
     [Fact]
+    public async Task Chat_delivers_the_first_delta_before_the_model_finishes()
+    {
+        await AddAsync("Ferry timetable", "The ferry departs from the harbor at noon.");
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/chat")
+        {
+            Content = JsonContent.Create(new { question = "When does the ferry depart from the harbor?" }),
+        };
+        app.ChatModel.AfterFirstPart = gate;
+        try
+        {
+            using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+            var parser = SseParser.Create(stream, (_, data) => JsonSerializer.Deserialize<JsonElement>(data));
+            await using var events = parser.EnumerateAsync(timeout.Token).GetAsyncEnumerator(timeout.Token);
+
+            Assert.True(await events.MoveNextAsync());
+            Assert.Equal("sources", events.Current.EventType);
+            Assert.True(await events.MoveNextAsync());
+            Assert.Equal("delta", events.Current.EventType);
+            Assert.Equal("It takes ", events.Current.Data.GetProperty("text").GetString());
+
+            gate.SetResult();
+            Assert.True(await events.MoveNextAsync());
+            Assert.Equal("delta", events.Current.EventType);
+            Assert.True(await events.MoveNextAsync());
+            Assert.Equal("done", events.Current.EventType);
+        }
+        finally
+        {
+            gate.TrySetResult();
+            app.ChatModel.AfterFirstPart = null;
+        }
+    }
+
+    [Fact]
     public async Task Chat_passes_the_history_to_the_model()
     {
         await AddAsync("Opening hours", "The library opens at nine on weekdays.");
@@ -69,6 +108,8 @@ public sealed class ChatEndpointTests(RagChatApp app)
     [Theory]
     [InlineData("{}")]
     [InlineData("""{"question":""}""")]
+    [InlineData("""{"question":"Hi","history":null}""")]
+    [InlineData("""{"question":"Hi","history":[null]}""")]
     [InlineData("""{"question":"Hi","history":[{"role":"assistant","content":"I start"}]}""")]
     [InlineData("""{"question":"Hi","history":[{"role":"user","content":"No answer yet"}]}""")]
     [InlineData("""{"question":"Hi","history":[{"role":"user","content":"One"},{"role":"user","content":"Two"}]}""")]

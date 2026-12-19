@@ -1,9 +1,22 @@
+using System.ComponentModel.DataAnnotations;
 using RagChat.Api.Chat;
 
 namespace RagChat.UnitTests;
 
 public sealed class ChatRequestTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Null_history_or_entry_has_one_history_error(bool nullEntry)
+    {
+        var request = new ChatRequest { Question = "Hi", History = nullEntry ? [null!] : null! };
+
+        var error = Assert.Single(request.Validate(new ValidationContext(request)));
+
+        Assert.Equal([nameof(ChatRequest.History)], error.MemberNames);
+    }
+
     [Fact]
     public void GetSearchText_returns_the_question_when_there_is_no_history()
     {

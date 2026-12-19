@@ -70,7 +70,7 @@ internal sealed class OllamaEmbeddingClient(HttpClient httpClient, IOptions<Olla
                 $"Ollama returned {embeddings?.Length ?? 0} vectors for {input.Length} texts.");
         }
 
-        if (embeddings.Any(vector => vector.Length != DocumentChunk.VectorSize))
+        if (embeddings.Any(vector => vector is null || vector.Length != DocumentChunk.VectorSize))
         {
             throw new EmbeddingException(
                 $"Model '{_options.Model}' does not return vectors of size {DocumentChunk.VectorSize}.");
